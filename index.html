@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Azure landing zone breakdown</title>
+<meta name="claude:search" content="A technical guide to what the Azure/Enterprise-Scale GitHub repository deploys: prerequisites, management groups, platform resources, Azure Policy assignments by scope, and how each maps to Cloud Adoption Framework design areas. Opens with a management group diagram on a cobalt and white datasheet layout.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0c0f1a,#eef1fb);--zone:light-dark(#eef2ff,#141a30);--rule:light-dark(#b9c4ee,#33406f);--co:#1240e0;--link:light-dark(#1240e0,#9db2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1180px;margin:auto}
+header{background:var(--co);color:#fff}header a{color:#fff}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,50px);max-width:20ch}h2{font-size:clamp(25px,3vw,34px);margin-bottom:14px}h3{font-size:19px;margin:0 0 8px}
+p{max-width:68ch;margin:0 0 14px}header p{margin:16px 0 0;font-size:17px}a{color:var(--link)}
+.zone{background:var(--zone)}
+.tree{margin-top:28px;display:grid;gap:10px}
+.n{border:1.5px solid #fff;padding:10px 12px;font-size:14px;line-height:1.4}.n b{display:block;font-size:16px}
+.root{background:#fff;color:#0c0f1a}
+.cols{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.kids{display:grid;gap:6px;margin-top:10px}.kids span{background:#ffffff26;padding:6px 9px}
+nav{display:flex;gap:22px;overflow-x:auto;padding:0 max(5vw,16px);border-bottom:1px solid var(--rule);background:var(--bg)}
+nav a{flex:none;padding:12px 0;text-decoration:none;font-weight:600;font-size:15px}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}}
+.g{display:grid;gap:28px 40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));margin-top:20px}
+.g>div{border-top:2px solid var(--co);padding-top:12px}
+ul,ol{margin:0;padding-left:20px}li{margin-bottom:8px;max-width:72ch}
+pre{overflow-x:auto;background:#0c0f1a;color:#eef1fb;padding:16px;margin:0 0 10px;font-size:14px;line-height:1.5}
+code{font-family:ui-monospace,Consolas,monospace}li code,p code{font-size:.9em;overflow-wrap:anywhere}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border:0;background:var(--co);color:#fff;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #7f9bff;outline-offset:2px}
+.note{border:2px solid var(--co);padding:16px 18px;margin:20px 0 0}.note p:last-child{margin:0}
+@media(max-width:720px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:430px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header class="band"><div class="in">
+<h1>What Azure/Enterprise-Scale actually deploys</h1>
+<p>The repository builds a governed Azure platform: a management group hierarchy, a library of policies assigned down it, central logging and security, and an optional hub network. Workloads arrive later, in subscriptions that inherit those rules.</p>
+<div class="tree" role="img" aria-label="Management group hierarchy: tenant root, then your prefix, then Platform, Landing zones, Sandboxes and Decommissioned">
+<div class="n root"><b>Your prefix (intermediate root)</b>Holds every custom policy and role. Defender, logging and the security benchmark are assigned here.</div>
+<div class="cols">
+<div class="n"><b>Platform</b>Shared services<div class="kids"><span>Management</span><span>Connectivity</span><span>Identity</span><span>Security</span></div></div>
+<div class="n"><b>Landing zones</b>Workload subscriptions<div class="kids"><span>Corp: private, hub-connected</span><span>Online: internet-facing</span><span>Local: Azure Local</span></div></div>
+<div class="n"><b>Sandboxes</b>Experiments, cut off from the corporate network</div>
+<div class="n"><b>Decommissioned</b>Subscriptions being retired</div>
+</div></div>
+</div></header>
+<nav aria-label="Sections"><a href="#start">Before you start</a><a href="#prereq">Prerequisites</a><a href="#deployed">What is deployed</a><a href="#policy">Policies</a><a href="#caf">CAF alignment</a><a href="#gaps">What it leaves to you</a></nav>
+
+<section class="band" id="start"><div class="in"><h2>Use the portal route to evaluate, and code for production</h2>
+<p>The repository's Deploy to Azure button opens the portal accelerator. Microsoft's own documentation says it is "not intended to be used for production deployments" and lacks some features of the infrastructure-as-code options.</p>
+<p>For production, Microsoft recommends the <a href="https://aka.ms/alz/accelerator">Azure landing zones IaC accelerator</a>, which uses Bicep or Terraform with Azure Verified Modules. The architecture described here is the same; the difference is version control, repeatability and upgrades.</p>
+</div></section>
+
+<section class="band zone" id="prereq"><div class="in"><h2>Prerequisites: tenant-wide rights and clean subscriptions</h2>
+<div class="g">
+<div><h3>Access</h3><ol>
+<li>An account that is a member of the tenant. Guest accounts are not supported.</li>
+<li>Global Administrator, to switch on <b>Access management for Azure resources</b> under Microsoft Entra ID, Properties. This grants User Access Administrator at the root.</li>
+<li>The Owner role at tenant root scope <code>/</code> for the deploying identity. It is needed to create management groups and move subscriptions.</li>
+<li>A wait of 15 to 30 minutes for the role to propagate, then sign out and back in.</li></ol></div>
+<div><h3>Subscriptions</h3><ul>
+<li><b>Dedicated (recommended):</b> separate subscriptions for management, connectivity, identity and security. Reusing one across these roles makes the deployment fail.</li>
+<li><b>Single:</b> one platform subscription, for a proof of concept or a smaller organisation.</li>
+<li>Use new, empty subscriptions. They will be moved into the new hierarchy.</li>
+<li>Optionally, subscriptions for your first Corp and Online landing zones.</li></ul></div>
+<div><h3>Decisions to make first</h3><ul>
+<li>A prefix of up to 10 characters, unique in the tenant.</li>
+<li>Primary region, and whether to use a second one. The portal defaults to yes.</li>
+<li>Topology: hub and spoke with Azure Firewall, hub and spoke with a third-party appliance, or Virtual WAN.</li>
+<li>IP ranges that do not overlap on-premises or other clouds.</li>
+<li>Security contact and alert email addresses, and log retention. The default is 30 days.</li>
+<li>Budget for Defender plans, Azure Firewall, DDoS Network Protection and log ingestion.</li></ul></div></div>
+<h3 style="margin-top:28px">Grant Owner at the tenant root (Azure CLI)</h3>
+<pre id="cmd">az login
+az role assignment create --scope '/' --role 'Owner' \
+  --assignee-object-id $(az ad signed-in-user show --query id --output tsv) \
+  --assignee-principal-type User</pre><button id="copy" type="button">Copy</button>
+<p style="margin-top:14px">Treat this as temporary. After deployment, narrow the role to your management group hierarchy and turn the Global Administrator toggle off again.</p>
+</div></section>
+
+<section class="band" id="deployed"><div class="in"><h2>What is deployed, and why each part exists</h2>
+<p>The entry point is <code>eslzArm/eslzArm.json</code>, a tenant-level ARM template that calls the smaller templates around it. Most parts depend on the options you choose.</p>
+<div class="g">
+<div><h3>Governance foundation</h3><ul>
+<li><b>Management groups.</b> Policy and access are set once and inherited by every subscription below.</li>
+<li><b>Policy library.</b> About 150 custom policy definitions and 44 initiatives in public Azure. Around a third of the policies are deprecated. Defining a policy does nothing until it is assigned.</li>
+<li><b>Four custom roles.</b> Subscription-Owner, Application-Owners, Network-Management and Security-Operations separate duties. They are created but not assigned to anyone.</li>
+<li><b>Prerequisite identity.</b> A managed identity and deployment script support the rollout. The identity receives Contributor on the hierarchy, so review it afterwards.</li></ul></div>
+<div><h3>Management and monitoring</h3><ul>
+<li><b>Log Analytics workspace.</b> One place for activity logs, resource logs and security data.</li>
+<li><b>Data collection rules.</b> Define what VM Insights, Change Tracking and Defender for SQL collect.</li>
+<li><b>Azure Monitor Agent identity.</b> One shared identity for the agent on every VM, protected from deletion by policy.</li>
+<li><b>Management group diagnostics.</b> Records changes to the hierarchy itself.</li>
+<li><b>Baseline alerts (AMBA).</b> Ready-made alerts for network, identity, backup, storage, Key Vault and VMs, pulled from a separate Microsoft repository.</li>
+<li><b>Service Health alerts.</b> Notice of outages and planned maintenance.</li></ul></div>
+<div><h3>Security</h3><ul>
+<li><b>Defender for Cloud.</b> The portal preselects plans for servers, containers, storage, SQL, open-source databases, Cosmos DB, App Service, Key Vault, Resource Manager and APIs, plus Defender CSPM.</li>
+<li><b>Defender for Endpoint.</b> Installed on supported machines.</li>
+<li><b>Security contacts and export.</b> Alerts reach your team, and findings flow to Log Analytics.</li></ul></div>
+<div><h3>Connectivity (you must pick a topology)</h3><ul>
+<li><b>Hub network or Virtual WAN.</b> Central routing and inspection. The default is none, so nothing is built until you choose.</li>
+<li><b>Azure Firewall.</b> Filters traffic between networks and to the internet. Premium is preselected.</li>
+<li><b>VPN and ExpressRoute gateways.</b> Connections to on-premises. Off by default.</li>
+<li><b>DDoS Network Protection plan.</b> Shared across virtual networks.</li>
+<li><b>Private DNS zones.</b> Make private endpoints resolve correctly from everywhere.</li>
+<li><b>Bastion and DNS Private Resolver.</b> VM access without public IPs, and hybrid name resolution. Off by default.</li>
+<li><b>Virtual Network Manager.</b> Optional grouping and security rules for networks at scale.</li></ul></div>
+<div><h3>Identity</h3><ul>
+<li><b>Identity subscription and network.</b> An isolated home for domain controllers, connected to the hub. The domain controllers themselves are not deployed.</li></ul></div>
+<div><h3>Landing zones</h3><ul>
+<li><b>Subscription placement.</b> Moves the subscriptions you select under Corp or Online, where they inherit the rules.</li>
+<li><b>Corp connection.</b> Can create a virtual network and peer it to the hub.</li></ul></div>
+</div></div></section>
+
+<section class="band zone" id="policy"><div class="in"><h2>Azure Policy does the enforcing</h2>
+<p>Four behaviours matter. <b>Deny</b> blocks a bad deployment. <b>Audit</b> only reports it. <b>DeployIfNotExists</b> and <b>Modify</b> add the missing setting. Nothing is assigned at the tenant root, so other hierarchies are unaffected.</p>
+<p>These are the assignments in the template when you accept the portal's recommended options. Azure Policy is set by scope, and child groups inherit from their parents.</p>
+<div class="g">
+<div><h3>Intermediate root: everything</h3><ul>
+<li><b>Microsoft Cloud Security Benchmark</b>, v1 and v2 (audit)</li>
+<li><b>Defender for Cloud</b>, Defender for Endpoint and database threat protection (deploy)</li>
+<li><b>Activity logs and resource logs</b> to Log Analytics (deploy)</li>
+<li><b>Classic resources</b> blocked (deny)</li>
+<li><b>Unmanaged VM disks</b> blocked (deny)</li>
+<li><b>Azure Compute Security Baseline</b> for Windows and Linux (audit)</li>
+<li><b>Trusted Launch, zone resilience, unused resources</b>, and resource location matching its resource group (audit)</li>
+<li><b>Service Health alerts</b> (deploy)</li></ul></div>
+<div><h3>Platform and Landing zones: both</h3><ul>
+<li><b>Key Vault guardrails</b> such as soft delete, purge protection and expiry dates (deny and audit)</li>
+<li><b>Backup hardening:</b> immutability, soft delete and multi-user authorisation (audit)</li>
+<li><b>Private subnets</b>, with no default outbound internet (audit)</li>
+<li><b>VM, scale set and Arc monitoring</b>, plus Change Tracking (deploy)</li>
+<li><b>Update Manager</b> checks for missing patches every 24 hours (modify)</li>
+<li><b>Guest attestation</b> and <b>Defender for SQL on VMs</b> (deploy)</li>
+<li><b>Monitoring identity</b> cannot be deleted, Platform only (deny action)</li></ul></div>
+<div><h3>Connectivity and Identity</h3><ul>
+<li>Connectivity: <b>DDoS protection</b> on virtual networks (modify)</li>
+<li>Identity: <b>public IPs</b> blocked (deny)</li>
+<li>Identity: <b>management ports open to the internet</b> blocked (deny)</li>
+<li>Identity: <b>subnets without an NSG</b> blocked (deny)</li>
+<li>Identity: <b>VM backup</b> configured (deploy)</li></ul></div>
+<div><h3>Landing zones: all workloads</h3><ul>
+<li><b>Management ports from the internet</b>, <b>subnets without an NSG</b> and <b>IP forwarding</b> blocked (deny)</li>
+<li><b>HTTPS for storage</b> (deny), and <b>TLS across PaaS services</b> (deny, deploy and audit)</li>
+<li><b>Kubernetes:</b> no privileged containers, no privilege escalation, HTTPS ingress only (deny)</li>
+<li><b>Azure SQL:</b> auditing, threat detection and transparent encryption (deploy)</li>
+<li><b>VM backup</b> (deploy) and <b>DDoS protection</b> (modify)</li>
+<li><b>WAF on Application Gateway</b> (audit)</li></ul></div>
+<div><h3>Corp: private by design</h3><ul>
+<li><b>Public endpoints on PaaS services</b> blocked, through 46 policies in one initiative (deny)</li>
+<li><b>Public IPs on network interfaces</b> blocked (deny)</li>
+<li><b>VPN, ExpressRoute and Virtual WAN resources</b> blocked, so teams cannot build side doors (deny)</li>
+<li><b>Private endpoints</b> registered in central DNS zones (deploy)</li>
+<li><b>Stray Private Link DNS zones</b> reported (audit)</li></ul></div>
+<div><h3>Online, Local, Sandboxes, Decommissioned</h3><ul>
+<li><b>Online:</b> nothing extra. It inherits from the groups above.</li>
+<li><b>Local:</b> reports services not supported in Azure Local disconnected operations (audit)</li>
+<li><b>Sandboxes:</b> cross-subscription peering and VPN, ExpressRoute or Virtual WAN resources blocked (deny)</li>
+<li><b>Decommissioned:</b> new resources blocked (deny), and VMs shut down daily at 00:00 UTC (deploy)</li></ul></div>
+</div>
+<div class="note"><h3>Optional compliance packs</h3><p>You can also assign customer-managed key rules and guardrails for individual services, including Azure OpenAI, Machine Learning, API Management, SQL, Storage and Kubernetes. The portal proposes these as audit only. Regulatory initiatives such as NIST SP 800-171, CIS, SOC 2 and HITRUST/HIPAA are available too. They measure your position against a standard; they do not certify you.</p></div>
+</div></section>
+
+<section class="band" id="caf"><div class="in"><h2>How it lines up with the Cloud Adoption Framework</h2>
+<p>The framework defines eight landing zone design areas. The repository implements some fully and only starts others.</p>
+<div class="g">
+<div><h3>Strong coverage</h3><ul>
+<li><b>Resource organisation:</b> the management groups and subscription split</li>
+<li><b>Governance:</b> policy inherited at every level</li>
+<li><b>Security:</b> Defender, the security benchmark and deny rules</li>
+<li><b>Management:</b> central logs, alerts, patch checks and backup</li>
+<li><b>Network topology:</b> hub or Virtual WAN, firewall and private DNS</li></ul></div>
+<div><h3>Partial coverage</h3><ul>
+<li><b>Identity and access:</b> custom roles and an identity subscription, but not your Entra ID controls</li>
+<li><b>Platform automation and DevOps:</b> ARM templates, but no pipeline through the portal route</li>
+<li><b>Billing and tenant:</b> must be in place before you deploy</li></ul></div>
+<div><h3>Why this improves security</h3><ul>
+<li>A new subscription is governed as soon as it joins the hierarchy.</li>
+<li>Common mistakes, such as RDP open to the internet, are blocked at deployment.</li>
+<li>Logs and Defender coverage do not rely on each team remembering them.</li>
+<li>Platform, production, sandbox and retired workloads are kept apart.</li></ul></div>
+</div></div></section>
+
+<section class="band zone" id="gaps"><div class="in"><h2>What it leaves to you</h2>
+<div class="g"><div><h3>Not set up by this deployment</h3><ul>
+<li>Conditional Access, MFA, Privileged Identity Management and emergency access accounts</li>
+<li>Microsoft Sentinel</li><li>Cost budgets and tagging standards</li>
+<li>Firewall rules for your applications</li><li>Subscription vending and CI/CD pipelines</li></ul></div>
+<div><h3>Common surprises</h3><ul>
+<li><b>Existing resources are not fixed automatically.</b> Deploy and modify policies act on new or updated resources. Older ones need a remediation task.</li>
+<li><b>Deny rules can break deployments.</b> In an established environment, start in audit, review the results, then enforce.</li>
+<li><b>The defaults cost money.</b> Review Defender plans, Firewall Premium, DDoS and the second region before you deploy.</li>
+<li><b>First runs can fail with a policy 404.</b> This is a known replication delay. Run it again with the same inputs.</li></ul></div></div>
+<h3 style="margin-top:32px">Sources</h3>
+<p>Based on the repository's main branch, last changed 17 December 2026, and Microsoft documentation read on 19 December 2026. Where the docs' policy list and the template differed, this page follows the template.</p>
+<ul><li><a href="https://github.com/Azure/Enterprise-Scale">Azure/Enterprise-Scale on GitHub</a></li>
+<li><a href="https://azure.github.io/Azure-Landing-Zones/portal/">Portal accelerator</a> and its <a href="https://azure.github.io/Azure-Landing-Zones/portal/prerequisites/">prerequisites</a></li>
+<li><a href="https://azure.github.io/Azure-Landing-Zones/policy/policyassignments/">Default policy assignments</a></li>
+<li><a href="https://learn.microsoft.com/azure/cloud-adoption-framework/ready/landing-zone/implementation-options">Platform landing zone implementation options</a></li>
+<li><a href="https://learn.microsoft.com/azure/cloud-adoption-framework/ready/landing-zone/design-areas">Landing zone design areas</a></li></ul>
+</div></section>
+<script>{const b=document.getElementById('copy');b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('cmd').textContent);b.textContent='Copied'}catch{b.textContent='Select the text to copy'}})}</script>
+</body></html>
