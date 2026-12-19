@@ -2,9 +2,9 @@
 
 What the [Azure/Enterprise-Scale](https://github.com/Azure/Enterprise-Scale) repository deploys, what each part is for, and which Azure Policy guardrails it puts in place.
 
-[![Preview of the guide](images/preview.png)](https://azayat-19.github.io/azure-landing-zone-explained/)
+[![Preview of the guide](preview.png)](https://azayat-19.github.io/azure-landing-zone-explained/)
 
-**[Read the full guide](https://azayat-19.github.io/azure-landing-zone-explained/)** · [Policy assignment reference](docs/policy-assignments.md) · [Prerequisites checklist](docs/prerequisites-checklist.md)
+**[Read the full guide](https://azayat-19.github.io/azure-landing-zone-explained/)** · [Policy assignment reference](policy-assignments.md) · [Prerequisites checklist](prerequisites-checklist.md)
 
 > [!IMPORTANT]
 > Microsoft states that the portal accelerator behind the repository's "Deploy to Azure" button is [not intended to be used for production deployments](https://azure.github.io/Azure-Landing-Zones/portal/). For production, use the [Azure landing zones IaC accelerator](https://aka.ms/alz/accelerator) with Bicep or Terraform.
@@ -51,7 +51,7 @@ Policy is assigned at the intermediate root and below, never at the tenant root.
 | Sandboxes | No cross-subscription peering, no VPN, ExpressRoute or Virtual WAN | Deny |
 | Decommissioned | No new resources, daily VM shutdown | Deny, deploy |
 
-See the [full assignment list](docs/policy-assignments.md) for names and template files.
+See the [full assignment list](policy-assignments.md) for names and template files.
 
 ## What it does not do
 
@@ -64,8 +64,8 @@ See the [full assignment list](docs/policy-assignments.md) for names and templat
 | Path | Contents |
 |---|---|
 | [`index.html`](index.html) | Source of the published guide |
-| [`docs/policy-assignments.md`](docs/policy-assignments.md) | Policy assignments by management group |
-| [`docs/prerequisites-checklist.md`](docs/prerequisites-checklist.md) | Checklist to work through before deploying |
+| [`policy-assignments.md`](policy-assignments.md) | Policy assignments by management group |
+| [`prerequisites-checklist.md`](prerequisites-checklist.md) | Checklist to work through before deploying |
 
 ## Sources
 
